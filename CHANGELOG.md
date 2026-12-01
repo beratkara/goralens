@@ -4,7 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.1] - 2026-12-01
+
+### Changed
+- Binding a request's batch to its goroutine reads the goroutine pointer (amd64, arm64) instead
+  of parsing `runtime.Stack` output, which took microseconds and a process-wide lock per request.
+  Under load in a Goravel API this was over a quarter of the CPU. Other architectures keep the old
+  method.
+
+## [0.1.0]
 
 ### Added
 - Watchers for requests, exceptions, logs, queries, models, events, jobs, mail, cache, gates,

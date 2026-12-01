@@ -136,11 +136,49 @@ func TestFullQueueDropsInsteadOfBlocking(t *testing.T) {
 }
 
 func TestGoroutineID(t *testing.T) {
+	// Both goroutines stay alive until each has its ID: a finished goroutine's identity may be
+	// reused by a later one, but two live goroutines never share one.
 	ids := make(chan uint64, 2)
-	go func() { ids <- goroutineID() }()
-	go func() { ids <- goroutineID() }()
+	release := make(chan struct{})
+	for range 2 {
+		go func() {
+			ids <- goroutineID()
+			<-release
+		}()
+	}
 	a, b := <-ids, <-ids
+	close(release)
 	if a == 0 || b == 0 || a == b {
 		t.Fatalf("goroutine ids %d %d", a, b)
+	}
+	if goroutineID() != goroutineID() {
+		t.Fatal("goroutine id is not stable within a goroutine")
+	}
+}
+
+// A batch bound on one goroutine is not seen by another, and unbinding restores the previous one.
+func TestGoroutineBindingIsPerGoroutine(t *testing.T) {
+	outer := newBatch()
+	unbind := bindGoroutine(goroutineState{batch: outer})
+	inner := newBatch()
+	unbindInner := bindGoroutine(goroutineState{batch: inner})
+	if s, _ := currentGoroutine(); s.batch != inner {
+		t.Fatal("inner batch not bound")
+	}
+	seen := make(chan bool)
+	go func() {
+		_, ok := currentGoroutine()
+		seen <- ok
+	}()
+	if <-seen {
+		t.Fatal("another goroutine saw this goroutine's batch")
+	}
+	unbindInner()
+	if s, _ := currentGoroutine(); s.batch != outer {
+		t.Fatal("unbinding did not restore the outer batch")
+	}
+	unbind()
+	if _, ok := currentGoroutine(); ok {
+		t.Fatal("binding left behind")
 	}
 }
